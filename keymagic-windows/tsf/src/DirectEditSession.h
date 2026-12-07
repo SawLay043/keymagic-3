@@ -34,6 +34,7 @@ public:
     
     // Set parameters for different actions
     void SetKeyData(WPARAM wParam, LPARAM lParam, BOOL *pfEaten);
+    HRESULT ProcessKeyWithoutLock();
     
 private:
     LONG m_cRef;

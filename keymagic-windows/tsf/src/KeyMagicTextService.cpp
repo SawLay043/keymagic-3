@@ -514,12 +514,12 @@ STDAPI CKeyMagicTextService::OnTestKeyDown(ITfContext *pic, WPARAM wParam, LPARA
 
     // Check if this is our own SendInput by examining the extra info
     // Skip this check on Windows 10 due to unreliable GetMessageExtraInfo behavior
-    if (!m_isWindows10)
+    if (wParam == VK_BACK && !m_isWindows10)
     {
         ULONG_PTR extraInfo = GetMessageExtraInfo();
         if (extraInfo == KEYMAGIC_EXTRAINFO_SIGNATURE)
         {
-            DEBUG_LOG(L"Skipping key event from our SendInput");
+            DEBUG_LOG(L"Skipping VK_BACK event from our SendInput");
             return S_OK;
         }
     }
@@ -736,11 +736,11 @@ STDAPI CKeyMagicTextService::OnKeyDown(ITfContext *pic, WPARAM wParam, LPARAM lP
     
     // Skip other keys with our signature
     // Skip this check on Windows 10 due to unreliable GetMessageExtraInfo behavior
-    if (!m_isWindows10)
+    if (wParam == VK_BACK && !m_isWindows10)
     {
         if (extraInfo == KEYMAGIC_EXTRAINFO_SIGNATURE)
         {
-            DEBUG_LOG(L"Skipping key event from our SendInput");
+            DEBUG_LOG(L"Skipping VK_BACK event from our SendInput");
             return S_OK;
         }
     }
@@ -790,27 +790,37 @@ STDAPI CKeyMagicTextService::OnKeyDown(ITfContext *pic, WPARAM wParam, LPARAM lP
             pEditSession->SetKeyData(wParam, lParam, pfEaten);
             HRESULT hr = E_FAIL;
             HRESULT hrRequest = pic->RequestEditSession(m_tfClientId, pEditSession, TF_ES_SYNC | TF_ES_READWRITE, &hr);
-            pEditSession->Release();
 
-            // Refused (no editable field, e.g. a selected spreadsheet cell): the key goes to the
-            // app as it is. Remember it, in case the app opens a text field and types it there.
             if ((FAILED(hrRequest) || FAILED(hr)) && !*pfEaten && m_pEngine)
             {
-                KeyProcessingUtils::KeyInputData keyInput = KeyProcessingUtils::PrepareKeyInput(wParam, lParam);
-                if (!keyInput.shouldSkip && !keyInput.ctrl && !keyInput.alt &&
-                    KeyProcessingUtils::IsPrintableAscii(keyInput.character))
+                bool activelyTyping = m_tsfEditUnreliable || m_forceSendInput ||
+                    (m_lastSendInputTime > 0 && GetTickCount() - m_lastSendInputTime < 200);
+                if (activelyTyping)
                 {
-                    m_pendingReplay.active = true;
-                    m_pendingReplay.wParam = wParam;
-                    m_pendingReplay.character = keyInput.character;
-                    m_pendingReplay.shift = keyInput.shift;
-                    m_pendingReplay.ctrl = keyInput.ctrl;
-                    m_pendingReplay.alt = keyInput.alt;
-                    m_pendingReplay.capsLock = keyInput.capsLock;
-                    m_pendingReplay.time = GetTickCount();
-                    DEBUG_LOG(L"No editable field (edit session refused) - key passed through, will replay it if a field shows it");
+                    DEBUG_LOG(L"Edit session refused during active typing - falling back to SendInput");
+                    pEditSession->ProcessKeyWithoutLock();
+                }
+                else
+                {
+                    // Refused (no editable field, e.g. a selected spreadsheet cell): the key goes to the
+                    // app as it is. Remember it, in case the app opens a text field and types it there.
+                    KeyProcessingUtils::KeyInputData keyInput = KeyProcessingUtils::PrepareKeyInput(wParam, lParam);
+                    if (!keyInput.shouldSkip && !keyInput.ctrl && !keyInput.alt &&
+                        KeyProcessingUtils::IsPrintableAscii(keyInput.character))
+                    {
+                        m_pendingReplay.active = true;
+                        m_pendingReplay.wParam = wParam;
+                        m_pendingReplay.character = keyInput.character;
+                        m_pendingReplay.shift = keyInput.shift;
+                        m_pendingReplay.ctrl = keyInput.ctrl;
+                        m_pendingReplay.alt = keyInput.alt;
+                        m_pendingReplay.capsLock = keyInput.capsLock;
+                        m_pendingReplay.time = GetTickCount();
+                        DEBUG_LOG(L"No editable field (edit session refused) - key passed through, will replay it if a field shows it");
+                    }
                 }
             }
+            pEditSession->Release();
         }
     }
 

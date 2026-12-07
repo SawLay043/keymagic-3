@@ -243,6 +243,11 @@ bool CDirectEditSession::CheckDeletion(const std::wstring &textBeforeCaret)
 }
 
 // Process key implementation
+HRESULT CDirectEditSession::ProcessKeyWithoutLock()
+{
+    return ProcessKey(0);
+}
+
 HRESULT CDirectEditSession::ProcessKey(TfEditCookie ec)
 {
     DEBUG_LOG_FUNC();
@@ -273,35 +278,39 @@ HRESULT CDirectEditSession::ProcessKey(TfEditCookie ec)
         return S_OK;
     }
     
-    // A key that went to the app just before, typed into this field (see ReplayPendingKey):
-    // replace it first, so this key sees the right text
+    bool hasLock = (ec != 0);
     bool replayed = false;
-    if (m_pTextService->m_pendingReplay.active)
-    {
-        std::wstring before;
-        if (SUCCEEDED(ReadDocumentSuffix(ec, 50, before)))
-            replayed = ReplayPendingKey(before);
-    }
-
-    // KeyMagic's keys are in when nothing was sent lately: then the document's text is current.
-    // Check the last edit with backspaces, and refresh KeyMagic's copy of the text.
     auto &service = *m_pTextService;
-    bool idle = service.m_lastSendInputTime == 0 || GetTickCount() - service.m_lastSendInputTime > 100;
-    if (!replayed && idle)
+    if (hasLock)
     {
-        std::wstring before;
-        if (SUCCEEDED(ReadDocumentSuffix(ec, TEXT_WINDOW, before)))
+        // A key that went to the app just before, typed into this field (see ReplayPendingKey):
+        // replace it first, so this key sees the right text
+        if (service.m_pendingReplay.active)
         {
-            if (CheckDeletion(before))
+            std::wstring before;
+            if (SUCCEEDED(ReadDocumentSuffix(ec, 50, before)))
+                replayed = ReplayPendingKey(before);
+        }
+
+        // KeyMagic's keys are in when nothing was sent lately: then the document's text is current.
+        // Check the last edit with backspaces, and refresh KeyMagic's copy of the text.
+        bool idle = service.m_lastSendInputTime == 0 || GetTickCount() - service.m_lastSendInputTime > 100;
+        if (!replayed && idle)
+        {
+            std::wstring before;
+            if (SUCCEEDED(ReadDocumentSuffix(ec, TEXT_WINDOW, before)))
             {
-                // Repaired: the engine continues from the repaired text, not the document's yet
-                keymagic_engine_set_composition(m_pEngine,
-                    KeyMagicUtils::ConvertUtf16ToUtf8(service.m_textBeforeCaret).c_str());
-            }
-            else
-            {
-                service.m_textBeforeCaret = before;
-                service.m_textBeforeCaretKnown = true;
+                if (CheckDeletion(before))
+                {
+                    // Repaired: the engine continues from the repaired text, not the document's yet
+                    keymagic_engine_set_composition(m_pEngine,
+                        KeyMagicUtils::ConvertUtf16ToUtf8(service.m_textBeforeCaret).c_str());
+                }
+                else
+                {
+                    service.m_textBeforeCaret = before;
+                    service.m_textBeforeCaretKnown = true;
+                }
             }
         }
     }
@@ -331,7 +340,7 @@ HRESULT CDirectEditSession::ProcessKey(TfEditCookie ec)
         ? KeyMagicUtils::ConvertUtf8ToUtf16(output.text) : std::wstring();
 
     // After a replay its keys are still queued, so this edit has to queue behind them
-    if (!replayed && output.action_type != 0 && TryTsfEdit(ec, output.delete_count, outputText))
+    if (hasLock && !replayed && output.action_type != 0 && TryTsfEdit(ec, output.delete_count, outputText))
     {
         // Applied through TSF, nothing to inject
         service.m_textBeforeCaretKnown = false;

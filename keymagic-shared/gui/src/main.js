@@ -3684,6 +3684,7 @@ function isDarkActive() {
 }
 
 function applyTheme(theme) {
+  invoke('set_window_theme', { theme }).catch(() => {});
   if (theme === 'dark' || theme === 'light') {
     document.documentElement.setAttribute('data-theme', theme);
   } else {

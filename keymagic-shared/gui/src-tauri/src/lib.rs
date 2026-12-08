@@ -134,6 +134,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_platform_info,
             commands::window_backdrop,
+            commands::set_window_theme,
             commands::get_keyboards,
             commands::get_active_keyboard,
             commands::set_active_keyboard,

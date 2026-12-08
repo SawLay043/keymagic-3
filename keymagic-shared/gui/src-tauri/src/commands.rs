@@ -124,6 +124,16 @@ pub fn apply_window_backdrop(window: &tauri::WebviewWindow) {
 }
 
 #[tauri::command]
+pub fn set_window_theme(window: tauri::WebviewWindow, theme: String) -> Result<(), String> {
+    let t = match theme.as_str() {
+        "dark" => Some(tauri::Theme::Dark),
+        "light" => Some(tauri::Theme::Light),
+        _ => None,
+    };
+    window.set_theme(t).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn window_backdrop() -> Option<String> {
     WINDOW_BACKDROP.get().map(|backdrop| backdrop.to_string())
 }

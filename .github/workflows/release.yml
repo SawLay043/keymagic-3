@@ -10,8 +10,23 @@ on:
         description: 'Version to release (e.g., 0.0.6)'
         required: true
         type: string
+      tag_name:
+        description: 'Git tag name (defaults to v<version>)'
+        required: false
+        type: string
+        default: ''
+      release_name:
+        description: 'Release title (defaults to KeyMagic 3 v<version>)'
+        required: false
+        type: string
+        default: ''
       draft:
         description: 'Create as draft release'
+        required: false
+        type: boolean
+        default: false
+      prerelease:
+        description: 'Mark as pre-release'
         required: false
         type: boolean
         default: false
@@ -47,7 +62,7 @@ jobs:
     uses: ./.github/workflows/build-windows.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
-      sign: true
+      sign: ${{ github.repository == 'thantthet/keymagic-3' }}
     secrets: inherit
 
   build-linux:
@@ -61,7 +76,7 @@ jobs:
     uses: ./.github/workflows/build-linux.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
-      sign: true
+      sign: ${{ github.repository == 'thantthet/keymagic-3' }}
     secrets: inherit
 
   build-macos:
@@ -75,7 +90,7 @@ jobs:
     uses: ./.github/workflows/build-macos.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
-      sign: true
+      sign: ${{ github.repository == 'thantthet/keymagic-3' }}
     secrets: inherit
 
   create-release:
@@ -121,22 +136,22 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
-          tag_name: v${{ needs.prepare.outputs.version }}
-          name: KeyMagic 3 v${{ needs.prepare.outputs.version }}
+          tag_name: ${{ github.event.inputs.tag_name || format('v{0}', needs.prepare.outputs.version) }}
+          name: ${{ github.event.inputs.release_name || format('KeyMagic 3 v{0}', needs.prepare.outputs.version) }}
           draft: ${{ github.event.inputs.draft || false }}
-          prerelease: false
+          prerelease: ${{ github.event.inputs.prerelease || false }}
           files: release-assets/*
           body: |
             ## What's New 🎉
             - [Add release notes here]
             
             **Windows**
-            <a href="https://github.com/thantthet/keymagic-3/releases/download/v${{ needs.prepare.outputs.version }}/KeyMagic3-Setup-${{ needs.prepare.outputs.version }}.exe">
+            <a href="https://github.com/${{ github.repository }}/releases/download/${{ github.event.inputs.tag_name || format('v{0}', needs.prepare.outputs.version) }}/KeyMagic3-Setup-${{ needs.prepare.outputs.version }}.exe">
             <img src="https://upload.wikimedia.org/wikipedia/commons/5/5f/Windows_logo_-_2012.svg" width=34 alt="download for windows"/>
             </a>
 
             **macOS**
-            <a href="https://github.com/thantthet/keymagic-3/releases/download/v${{ needs.prepare.outputs.version }}/KeyMagic3-${{ needs.prepare.outputs.version }}.dmg">
+            <a href="https://github.com/${{ github.repository }}/releases/download/${{ github.event.inputs.tag_name || format('v{0}', needs.prepare.outputs.version) }}/KeyMagic3-${{ needs.prepare.outputs.version }}.dmg">
             <img src="https://upload.wikimedia.org/wikipedia/commons/1/1b/Apple_logo_grey.svg" width=34 alt="download for macos"/>
             </a>
 

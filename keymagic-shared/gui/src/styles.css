@@ -61,22 +61,22 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-    --window: #1E1E1E;
-    --sidebar: #2A2A2C;
-    --pane: #232325;
-    --separator: #38383B;
-    --text: #F2F2F4;
-    --text-2: #A1A1A6;
-    --text-3: #6E6E73;
+    --window: #121215;
+    --sidebar: #0B0B0D;
+    --pane: #17171B;
+    --separator: #26262C;
+    --text: #F4F4F6;
+    --text-2: #9E9EA8;
+    --text-3: #686872;
     --accent: #3B8EF0;
     --accent-hover: #5A9FF2;
     --accent-soft: rgba(59, 142, 240, 0.18);
     --hover: rgba(255, 255, 255, 0.05);
     --pressed: rgba(255, 255, 255, 0.09);
-    --keycap: #3A3A3D;
-    --keycap-border: #4A4A4E;
-    --control: #2E2E30;
-    --control-border: #4A4A4E;
+    --keycap: #222228;
+    --keycap-border: #34343D;
+    --control: #1E1E24;
+    --control-border: #303038;
     --danger: #FF6961;
     --danger-soft: rgba(255, 105, 97, 0.12);
     --success: #4CD07D;
@@ -90,22 +90,22 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="dark"]) {
-    --window: #1E1E1E;
-    --sidebar: #2A2A2C;
-    --pane: #232325;
-    --separator: #38383B;
-    --text: #F2F2F4;
-    --text-2: #A1A1A6;
-    --text-3: #6E6E73;
+    --window: #121215;
+    --sidebar: #0B0B0D;
+    --pane: #17171B;
+    --separator: #26262C;
+    --text: #F4F4F6;
+    --text-2: #9E9EA8;
+    --text-3: #686872;
     --accent: #3B8EF0;
     --accent-hover: #5A9FF2;
     --accent-soft: rgba(59, 142, 240, 0.18);
     --hover: rgba(255, 255, 255, 0.05);
     --pressed: rgba(255, 255, 255, 0.09);
-    --keycap: #3A3A3D;
-    --keycap-border: #4A4A4E;
-    --control: #2E2E30;
-    --control-border: #4A4A4E;
+    --keycap: #222228;
+    --keycap-border: #34343D;
+    --control: #1E1E24;
+    --control-border: #303038;
     --danger: #FF6961;
     --danger-soft: rgba(255, 105, 97, 0.12);
     --success: #4CD07D;
@@ -346,6 +346,13 @@ body {
 .backdrop-mica .titlebar,
 .backdrop-mica .sidebar {
   background-color: transparent;
+}
+
+:root[data-theme="dark"],
+:root[data-theme="dark"] body,
+:root[data-theme="light"],
+:root[data-theme="light"] body {
+  background-color: var(--window);
 }
 
 :root[data-theme="dark"].backdrop-mica,

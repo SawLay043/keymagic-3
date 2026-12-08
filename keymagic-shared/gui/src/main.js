@@ -829,7 +829,7 @@ function setRefreshButtonState(loading) {
   }
 }
 
-async function refreshAllKeyboards() {
+window.refreshAllKeyboards = async function() {
   if (isRefreshing) return;
   const confirmed = await showConfirmDialog(
     'Reload all keyboards?',
@@ -875,7 +875,7 @@ async function refreshAllKeyboards() {
   }
 }
 
-async function updateKeyboardFromFile(keyboardId) {
+window.updateKeyboardFromFile = async function(keyboardId) {
   const existing = keyboards.find(k => k.id === keyboardId);
   const name = existing ? existing.name : keyboardId;
   const confirmed = await showConfirmDialog(

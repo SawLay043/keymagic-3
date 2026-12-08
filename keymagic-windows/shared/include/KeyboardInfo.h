@@ -12,4 +12,5 @@ struct KeyboardInfo {
     // hotkey. True with an empty hotkey: the user turned it off.
     bool hasHotkey = false;
     bool enabled = true;  // Default to enabled if not specified
+    std::wstring hash;
 };

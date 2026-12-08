@@ -1692,6 +1692,7 @@ BOOL CKeyMagicTextService::LoadKeyboardByID(const std::wstring& keyboardId)
     {
         // Store keyboard info
         m_currentKeyboardId = keyboardId;
+        m_currentKeyboardHash = kbInfo.hash;
         
         DEBUG_LOG(L"Loaded keyboard: " + kbInfo.name + L" (" + keyboardId + L")");
         
@@ -1931,11 +1932,25 @@ void CKeyMagicTextService::UpdateSettings(const std::wstring& keyboardId)
     
     EnterCriticalSection(&m_cs);
     
-    // Update keyboard if changed
-    if (!keyboardId.empty() && keyboardId != m_currentKeyboardId)
+    // Update keyboard if changed, or if its file hash changed in-place (e.g. refresh / update)
+    if (!keyboardId.empty())
     {
-        DEBUG_LOG(L"Default keyboard changed from \"" + m_currentKeyboardId + L"\" to \"" + keyboardId + L"\"");
-        LoadKeyboardByID(keyboardId);
+        if (keyboardId != m_currentKeyboardId)
+        {
+            DEBUG_LOG(L"Default keyboard changed from \"" + m_currentKeyboardId + L"\" to \"" + keyboardId + L"\"");
+            LoadKeyboardByID(keyboardId);
+        }
+        else
+        {
+            KeyboardInfo kbInfo;
+            if (RegistryUtils::GetKeyboardInfoById(keyboardId, kbInfo) &&
+                !kbInfo.hash.empty() &&
+                kbInfo.hash != m_currentKeyboardHash)
+            {
+                DEBUG_LOG(L"Keyboard hash changed for \"" + keyboardId + L"\", reloading");
+                LoadKeyboardByID(keyboardId);
+            }
+        }
     }
     
     LeaveCriticalSection(&m_cs);

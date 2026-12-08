@@ -160,6 +160,7 @@ inline bool ReadKeyboardInfo(HKEY hKeyboardsKey, const std::wstring& keyboardId,
     
     // Read keyboard properties
     ReadRegistryString(hSubKey, L"Name", info.name);
+    ReadRegistryString(hSubKey, L"Hash", info.hash);
     
     // Handle path - try FileName first, then fall back to Path
     std::wstring filename;

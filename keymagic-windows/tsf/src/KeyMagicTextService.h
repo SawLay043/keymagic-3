@@ -110,6 +110,7 @@ private:
     EngineHandle *m_pEngine;
     std::wstring m_currentKeyboardPath;
     std::wstring m_currentKeyboardId;
+    std::wstring m_currentKeyboardHash;
     
     // Critical section for thread safety
     CRITICAL_SECTION m_cs;

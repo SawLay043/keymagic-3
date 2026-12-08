@@ -607,6 +607,9 @@ impl KeyboardManager {
         }
 
         self.save_keyboards_to_config()?;
+        if updated_count > 0 {
+            let _ = self.platform.notify_settings_changed();
+        }
         Ok(updated_count)
     }
 
@@ -626,6 +629,7 @@ impl KeyboardManager {
         }
 
         self.save_keyboards_to_config()?;
+        let _ = self.platform.notify_settings_changed();
         Ok(updated)
     }
 

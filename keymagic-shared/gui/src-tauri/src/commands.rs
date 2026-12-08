@@ -221,6 +221,32 @@ pub fn get_keyboard_layout(
 }
 
 #[tauri::command]
+pub fn refresh_keyboards(
+    app: AppHandle,
+    state: State<AppState>,
+) -> Result<usize, String> {
+    let count = state
+        .refresh_keyboards()
+        .map_err(|e| e.to_string())?;
+    let _ = app.emit("keyboards_changed", ());
+    Ok(count)
+}
+
+#[tauri::command]
+pub fn update_keyboard_from_file(
+    app: AppHandle,
+    state: State<AppState>,
+    keyboard_id: String,
+    file_path: PathBuf,
+) -> Result<KeyboardInfo, String> {
+    let info = state
+        .update_keyboard_from_file(&keyboard_id, &file_path)
+        .map_err(|e| e.to_string())?;
+    let _ = app.emit("keyboards_changed", ());
+    Ok(info)
+}
+
+#[tauri::command]
 pub fn import_keyboard(
     app: AppHandle,
     state: State<AppState>,

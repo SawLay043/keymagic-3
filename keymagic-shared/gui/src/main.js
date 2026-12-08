@@ -360,6 +360,7 @@ function renderKeyboardDetail() {
 
     <div class="kb-detail-footer">
       ${enableButton}
+      <button class="btn btn-secondary" onclick="updateKeyboardFromFile(${id})">Update .km2…</button>
       <span class="spacer"></span>
       <button class="btn btn-text danger" onclick="removeKeyboard(${id})">Remove keyboard…</button>
     </div>
@@ -524,56 +525,108 @@ function setupEventListeners() {
 }
 
 
-// Add a keyboard from a .km2 file the person picks.
+// Add one or more keyboards from .km2 files the person picks.
 async function addKeyboardFromFile() {
     try {
-      // Use the invoke command to call the dialog through Tauri
       const selected = await invoke('plugin:dialog|open', {
         options: {
-          multiple: false,
+          multiple: true,
           filters: [{
             name: 'KeyMagic Keyboard',
             extensions: ['km2']
           }]
         }
       });
-      
-      if (selected) {
+
+      const files = Array.isArray(selected) ? selected : (selected ? [selected] : []);
+      if (files.length === 0) return;
+
+      const wasEmpty = keyboards.length === 0;
+      const added = [];
+      const errors = [];
+
+      for (const filePath of files) {
         try {
-          // Check if this will be the first keyboard
-          const wasEmpty = keyboards.length === 0;
-          
-          const keyboard = await invoke('import_keyboard', { filePath: selected });
-          // Mark this keyboard as recently added
+          const keyboard = await invoke('import_keyboard', { filePath });
+          added.push(keyboard);
           recentlyAddedKeyboardIds.add(keyboard.id);
-          
-          // Auto-activate if it's the first keyboard
-          if (wasEmpty) {
-            try {
-              await invoke('set_active_keyboard', { keyboardId: keyboard.id });
-              showToast(`Activated first keyboard: ${keyboard.name}`, 'info');
-            } catch (error) {
-              console.error('Failed to auto-activate first keyboard:', error);
-            }
-          }
-          
-          await loadKeyboards();
-          await updateTrayMenu();
-          showSuccess('Keyboard added successfully');
-          // Remove "just added" label after 60 seconds (1 minute)
           setTimeout(() => {
             recentlyAddedKeyboardIds.delete(keyboard.id);
             renderKeyboardList();
           }, 60000);
         } catch (error) {
-          console.error('Failed to add keyboard:', error);
-          showError('Failed to add keyboard: ' + error);
+          console.error('Failed to add keyboard:', filePath, error);
+          errors.push(`${filePath}: ${error}`);
         }
+      }
+
+      if (added.length > 0) {
+        if (wasEmpty) {
+          try {
+            await invoke('set_active_keyboard', { keyboardId: added[0].id });
+            showToast(`Activated first keyboard: ${added[0].name}`, 'info');
+          } catch (error) {
+            console.error('Failed to auto-activate first keyboard:', error);
+          }
+        }
+        await loadKeyboards();
+        await updateTrayMenu();
+        if (added.length === 1 && errors.length === 0) {
+          showSuccess('Keyboard added successfully');
+        } else if (errors.length === 0) {
+          showSuccess(`Added ${added.length} keyboards`);
+        } else {
+          showToast(`Added ${added.length}, failed ${errors.length}: ${errors[0]}`, 'error');
+        }
+      } else if (errors.length > 0) {
+        showError('Failed to add keyboard: ' + errors[0]);
       }
     } catch (error) {
       console.error('Failed to open file dialog:', error);
       showError('Failed to open file dialog');
     }
+}
+
+async function refreshAllKeyboards() {
+  try {
+    const updatedCount = await invoke('refresh_keyboards');
+    await loadKeyboards();
+    await updateTrayMenu();
+    if (updatedCount > 0) {
+      showSuccess(`Refreshed ${updatedCount} updated keyboard${updatedCount === 1 ? '' : 's'}`);
+    } else {
+      showToast('All keyboards are up to date', 'info');
+    }
+  } catch (error) {
+    console.error('Failed to refresh keyboards:', error);
+    showError('Failed to refresh keyboards: ' + error);
+  }
+}
+
+async function updateKeyboardFromFile(keyboardId) {
+  try {
+    const selected = await invoke('plugin:dialog|open', {
+      options: {
+        multiple: false,
+        filters: [{
+          name: 'KeyMagic Keyboard',
+          extensions: ['km2']
+        }]
+      }
+    });
+    if (!selected) return;
+
+    const keyboard = await invoke('update_keyboard_from_file', {
+      keyboardId,
+      filePath: selected
+    });
+    await loadKeyboards();
+    await updateTrayMenu();
+    showSuccess(`Updated ${keyboard.name}`);
+  } catch (error) {
+    console.error('Failed to update keyboard:', error);
+    showError('Failed to update keyboard: ' + error);
+  }
 }
 
 // The Browse Keyboards window: the online keyboard collection.

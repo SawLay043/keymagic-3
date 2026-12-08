@@ -35,6 +35,7 @@ const KEYBOARD_DESCRIPTION_VALUE: &str = "Description";
 const KEYBOARD_HOTKEY_VALUE: &str = "Hotkey";
 const KEYBOARD_ENABLED_VALUE: &str = "Enabled";
 const KEYBOARD_HASH_VALUE: &str = "Hash";
+const KEYBOARD_SOURCE_PATH_VALUE: &str = "SourcePath";
 
 /// Helper function to convert snake_case to PascalCase
 fn snake_case_to_pascal_case(snake_case: &str) -> String {
@@ -362,6 +363,7 @@ impl Platform for WindowsBackend {
                         hotkey: kb_key.get_value(KEYBOARD_HOTKEY_VALUE).ok(),
                         hash: kb_key.get_value(KEYBOARD_HASH_VALUE).unwrap_or_default(),
                         enabled,
+                        source_path: kb_key.get_value(KEYBOARD_SOURCE_PATH_VALUE).ok(),
                     };
                     config.keyboards.installed.push(keyboard);
                 }
@@ -485,6 +487,10 @@ impl Platform for WindowsBackend {
             
             kb_key.set_value(KEYBOARD_HASH_VALUE, &keyboard.hash)?;
             kb_key.set_value(KEYBOARD_ENABLED_VALUE, &(keyboard.enabled as u32))?;
+            match keyboard.source_path {
+                Some(ref src) if !src.is_empty() => kb_key.set_value(KEYBOARD_SOURCE_PATH_VALUE, src)?,
+                _ => { let _ = kb_key.delete_value(KEYBOARD_SOURCE_PATH_VALUE); }
+            }
             
             // No value: use the keyboard file's own hotkey. An empty value:
             // no hotkey.

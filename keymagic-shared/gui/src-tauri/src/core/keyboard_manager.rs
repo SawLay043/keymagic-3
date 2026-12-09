@@ -59,6 +59,8 @@ pub struct KeyboardInfo {
     pub default_display_hotkey: Option<String>,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_path: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -163,6 +165,7 @@ impl KeyboardManager {
                         display_hotkey,
                         default_display_hotkey,
                         enabled: installed.enabled,
+                        source_path: installed.source_path.clone(),
                     },
                 );
             }
@@ -224,6 +227,7 @@ impl KeyboardManager {
                     display_hotkey: None,  // No custom hotkey initially
                     default_display_hotkey,
                     enabled: true,
+                    source_path: None,
                 });
             }
         }
@@ -455,6 +459,7 @@ impl KeyboardManager {
             display_hotkey: None,  // No custom hotkey initially
             default_display_hotkey,
             enabled: true,
+            source_path: Some(file_path.to_string_lossy().to_string()),
         };
         
         // Add to manager
@@ -536,6 +541,87 @@ impl KeyboardManager {
         Ok(())
     }
 
+    fn apply_keyboard_file_to_info(&self, kb: &mut KeyboardInfo, src_path: &Path) -> Result<bool> {
+        let layout = self.load_keyboard_file(src_path)?;
+        let new_hash = self.calculate_file_hash(src_path)?;
+        let changed = new_hash != kb.hash || src_path != kb.path;
+
+        if src_path != kb.path {
+            if let Some(parent) = kb.path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::copy(src_path, &kb.path)?;
+        }
+
+        let metadata = layout.metadata();
+        kb.name = metadata.name().unwrap_or_else(|| kb.id.clone());
+        kb.description = metadata.description().map(|s| s.to_string());
+        kb.icon_data = metadata.icon().map(|data| data.to_vec());
+        kb.default_hotkey = metadata.hotkey();
+        kb.default_display_hotkey = kb.default_hotkey.as_ref()
+            .map(|h| self.platform.normalize_hotkey_for_display(h));
+        kb.hash = new_hash;
+        Ok(changed)
+    }
+
+    pub fn refresh_keyboards(&self) -> Result<usize> {
+        let mut updated_count = 0usize;
+        let active_id = self.active_keyboard.lock().unwrap().clone();
+        let mut active_updated = false;
+
+        {
+            let mut keyboards = self.keyboards.lock().unwrap();
+            for kb in keyboards.values_mut() {
+                let src_path = kb.source_path.as_ref()
+                    .map(PathBuf::from)
+                    .filter(|p| p.exists())
+                    .unwrap_or_else(|| kb.path.clone());
+
+                if !src_path.exists() {
+                    continue;
+                }
+
+                let prev_hash = kb.hash.clone();
+                if let Ok(_) = self.apply_keyboard_file_to_info(kb, &src_path) {
+                    if kb.hash != prev_hash {
+                        updated_count += 1;
+                        if active_id.as_deref() == Some(kb.id.as_str()) {
+                            active_updated = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        if active_updated {
+            if let Some(ref id) = active_id {
+                let _ = self.set_active_keyboard(id);
+            }
+        }
+
+        self.save_keyboards_to_config()?;
+        Ok(updated_count)
+    }
+
+    pub fn update_keyboard_from_file(&self, keyboard_id: &str, file_path: &Path) -> Result<KeyboardInfo> {
+        let updated = {
+            let mut keyboards = self.keyboards.lock().unwrap();
+            let kb = keyboards.get_mut(keyboard_id)
+                .ok_or_else(|| anyhow!("Keyboard not found: {}", keyboard_id))?;
+            self.apply_keyboard_file_to_info(kb, file_path)?;
+            kb.source_path = Some(file_path.to_string_lossy().to_string());
+            kb.clone()
+        };
+
+        let is_active = self.active_keyboard.lock().unwrap().as_deref() == Some(keyboard_id);
+        if is_active {
+            let _ = self.set_active_keyboard(keyboard_id);
+        }
+
+        self.save_keyboards_to_config()?;
+        Ok(updated)
+    }
+
     fn save_keyboards_to_config(&self) -> Result<()> {
         let mut config = self.platform.load_config()?;
         
@@ -553,6 +639,7 @@ impl KeyboardManager {
                 hotkey: kb.hotkey.clone(),
                 hash: kb.hash.clone(),
                 enabled: kb.enabled,
+                source_path: kb.source_path.clone(),
             })
             .collect();
         // Keep a stable order, by name like the keyboard list, so input

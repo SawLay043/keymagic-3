@@ -203,6 +203,9 @@
   <script type="module">
     import { escapeHtml } from './js/html.js';
     import { keyboardHtml } from './js/keyboard-view.js';
+    import { applySavedTheme } from './js/window.js';
+
+    applySavedTheme();
 
     const { invoke } = window.__TAURI__.core;
     const { getCurrentWindow } = window.__TAURI__.window;

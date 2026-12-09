@@ -252,7 +252,11 @@ impl KeyboardManager {
     
     pub fn remove_keyboard(&self, keyboard_id: &str) -> Result<()> {
         let mut keyboards = self.keyboards.lock().unwrap();
-        keyboards.remove(keyboard_id);
+        let removed = keyboards.remove(keyboard_id);
+        let path_still_used = removed
+            .as_ref()
+            .map(|kb| keyboards.values().any(|other| other.path == kb.path))
+            .unwrap_or(false);
         drop(keyboards);
         
         // If this was the active keyboard, clear it
@@ -265,6 +269,15 @@ impl KeyboardManager {
         
         // Update config
         self.save_keyboards_to_config()?;
+
+        // Clean up the managed .km2 file from the keyboards directory if no longer referenced
+        if let Some(kb) = removed {
+            if !path_still_used && kb.path.starts_with(self.platform.get_keyboards_dir()) && kb.path.exists() {
+                if let Err(e) = fs::remove_file(&kb.path) {
+                    log::warn!("Failed to delete removed keyboard file {:?}: {}", kb.path, e);
+                }
+            }
+        }
         
         Ok(())
     }

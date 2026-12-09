@@ -78,6 +78,8 @@ pub struct InstalledKeyboard {
     pub enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_order: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

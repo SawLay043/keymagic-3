@@ -142,6 +142,7 @@ pub fn run() {
             commands::import_keyboard,
             commands::refresh_keyboards,
             commands::update_keyboard_from_file,
+            commands::reorder_keyboards,
             commands::remove_keyboard,
             commands::update_hotkey,
             commands::set_keyboard_enabled,

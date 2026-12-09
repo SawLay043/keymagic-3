@@ -61,6 +61,8 @@ pub struct KeyboardInfo {
     pub enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_order: Option<usize>,
 }
 
 fn default_true() -> bool {
@@ -166,6 +168,7 @@ impl KeyboardManager {
                         default_display_hotkey,
                         enabled: installed.enabled,
                         source_path: installed.source_path.clone(),
+                        sort_order: installed.sort_order,
                     },
                 );
             }
@@ -228,6 +231,7 @@ impl KeyboardManager {
                     default_display_hotkey,
                     enabled: true,
                     source_path: None,
+                    sort_order: None,
                 });
             }
         }
@@ -305,7 +309,9 @@ impl KeyboardManager {
     }
     
     pub fn get_keyboards(&self) -> Vec<KeyboardInfo> {
-        self.keyboards.lock().unwrap().values().cloned().collect()
+        let mut list: Vec<KeyboardInfo> = self.keyboards.lock().unwrap().values().cloned().collect();
+        list.sort_by_key(|kb| (kb.sort_order.unwrap_or(usize::MAX), kb.name.to_lowercase(), kb.id.clone()));
+        list
     }
     
     pub fn get_keyboard(&self, keyboard_id: &str) -> Option<KeyboardInfo> {
@@ -460,6 +466,7 @@ impl KeyboardManager {
             default_display_hotkey,
             enabled: true,
             source_path: Some(file_path.to_string_lossy().to_string()),
+            sort_order: None,
         };
         
         // Add to manager
@@ -622,6 +629,32 @@ impl KeyboardManager {
         Ok(updated)
     }
 
+    pub fn reorder_keyboards(&self, ordered_ids: Vec<String>) -> Result<()> {
+        {
+            let mut keyboards = self.keyboards.lock().unwrap();
+            let mut next_order = 0usize;
+            for id in &ordered_ids {
+                if let Some(kb) = keyboards.get_mut(id) {
+                    kb.sort_order = Some(next_order);
+                    next_order += 1;
+                }
+            }
+            let mut remaining: Vec<String> = keyboards.keys()
+                .filter(|id| !ordered_ids.contains(id))
+                .cloned()
+                .collect();
+            remaining.sort();
+            for id in remaining {
+                if let Some(kb) = keyboards.get_mut(&id) {
+                    kb.sort_order = Some(next_order);
+                    next_order += 1;
+                }
+            }
+        }
+        self.save_keyboards_to_config()?;
+        Ok(())
+    }
+
     fn save_keyboards_to_config(&self) -> Result<()> {
         let mut config = self.platform.load_config()?;
         
@@ -640,11 +673,12 @@ impl KeyboardManager {
                 hash: kb.hash.clone(),
                 enabled: kb.enabled,
                 source_path: kb.source_path.clone(),
+                sort_order: kb.sort_order,
             })
             .collect();
         // Keep a stable order, by name like the keyboard list, so input
         // method menus and next/previous switching follow it.
-        config.keyboards.installed.sort_by_key(|kb| (kb.name.to_lowercase(), kb.id.clone()));
+        config.keyboards.installed.sort_by_key(|kb| (kb.sort_order.unwrap_or(usize::MAX), kb.name.to_lowercase(), kb.id.clone()));
         
         self.platform.save_config(&config)?;
         Ok(())

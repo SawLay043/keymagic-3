@@ -221,6 +221,19 @@ pub fn get_keyboard_layout(
 }
 
 #[tauri::command]
+pub fn reorder_keyboards(
+    app: AppHandle,
+    state: State<AppState>,
+    ordered_ids: Vec<String>,
+) -> Result<(), String> {
+    state
+        .reorder_keyboards(ordered_ids)
+        .map_err(|e| e.to_string())?;
+    let _ = app.emit("keyboards_changed", ());
+    Ok(())
+}
+
+#[tauri::command]
 pub fn refresh_keyboards(
     app: AppHandle,
     state: State<AppState>,

@@ -35,7 +35,13 @@ function setupTitleBar() {
 let keyboards = [];
 let activeKeyboardId = null;
 let selectedKeyboardId = null;
-let recentlyAddedKeyboardIds = new Set(); // Track recently added keyboards
+let recentlyAddedKeyboardIds = new Set();
+let recentlyUpdatedKeyboardIds = new Set();
+let selectedKeyboardIds = new Set();
+let lastClickedKeyboardId = null;
+let draggedKeyboardId = null;
+let isRefreshing = false;
+let lastReloadStatus = ''; // Track recently added keyboards
 let platformInfo = null; // Platform capabilities
 
 // Helper function to format hotkey for display based on platform
@@ -194,23 +200,36 @@ function effectiveHotkey(keyboard) {
 }
 
 function sortedKeyboards() {
-  return [...keyboards].sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
-  );
+  return [...keyboards].sort((a, b) => {
+    const ao = a.sort_order ?? Number.MAX_SAFE_INTEGER;
+    const bo = b.sort_order ?? Number.MAX_SAFE_INTEGER;
+    if (ao !== bo) return ao - bo;
+    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  });
 }
 
 function renderKeyboardList() {
   const list = sortedKeyboards();
 
-  // Keep a selection: the previous one if it still exists, else the keyboard in use.
+  // Keep selection valid
+  selectedKeyboardIds = new Set([...selectedKeyboardIds].filter(id => list.some(k => k.id === id)));
   if (!list.some(k => k.id === selectedKeyboardId)) {
     const fallback = list.find(k => k.id === activeKeyboardId) || list[0];
     selectedKeyboardId = fallback ? fallback.id : null;
+  }
+  if (selectedKeyboardId && selectedKeyboardIds.size === 0) {
+    selectedKeyboardIds.add(selectedKeyboardId);
   }
 
   const count = document.getElementById('keyboard-count');
   if (count) {
     count.textContent = list.length === 1 ? '1 installed' : `${list.length} installed`;
+  }
+  const reloadStatusEl = document.getElementById('reload-status');
+  if (reloadStatusEl) {
+    reloadStatusEl.textContent = isRefreshing
+      ? '· Reloading…'
+      : (selectedKeyboardIds.size > 1 ? `· ${selectedKeyboardIds.size} selected` : (lastReloadStatus ? `· ${lastReloadStatus}` : ''));
   }
 
   keyboardList.textContent = '';
@@ -234,15 +253,22 @@ function createKeyboardRow(keyboard) {
   const isActive = keyboard.id === activeKeyboardId;
   const isEnabled = keyboard.enabled !== false;
   const isSelected = keyboard.id === selectedKeyboardId;
+  const isMultiSelected = selectedKeyboardIds.has(keyboard.id) && selectedKeyboardIds.size > 1;
   const isRecentlyAdded = recentlyAddedKeyboardIds.has(keyboard.id);
+  const isRecentlyUpdated = recentlyUpdatedKeyboardIds.has(keyboard.id);
   const hotkey = effectiveHotkey(keyboard);
 
   const row = document.createElement('div');
-  row.className = `kb-row${isSelected ? ' selected' : ''}${isEnabled ? '' : ' disabled'}`;
+  row.className = `kb-row${isSelected ? ' selected' : ''}${isMultiSelected ? ' multi-selected' : ''}${isEnabled ? '' : ' disabled'}`;
   row.setAttribute('role', 'listitem');
   row.setAttribute('aria-current', isSelected ? 'true' : 'false');
   row.tabIndex = isSelected ? 0 : -1;
   row.dataset.keyboardId = keyboard.id;
+  row.draggable = true;
+
+  const badgeHtml = isRecentlyAdded
+    ? '<span class="keyboard-badge-new">New</span>'
+    : (isRecentlyUpdated ? '<span class="keyboard-badge-new">Updated</span>' : '');
 
   const trailing = !isEnabled
     ? '<span class="kb-off">Off</span>'
@@ -253,7 +279,7 @@ function createKeyboardRow(keyboard) {
   row.innerHTML = `
     ${keyboardIconHtml(keyboard)}
     <div class="kb-row-text">
-      <div class="kb-row-name">${escapeHtml(keyboard.name)}${isRecentlyAdded ? '<span class="keyboard-badge-new">New</span>' : ''}</div>
+      <div class="kb-row-name">${escapeHtml(keyboard.name)}${badgeHtml}</div>
       <div class="kb-row-desc">${escapeHtml(keyboard.description || keyboard.filename || '')}</div>
     </div>
     ${keycapsHtml(hotkey.display)}
@@ -265,7 +291,63 @@ function createKeyboardRow(keyboard) {
       if (!isActive) activateKeyboard(keyboard.id);
       return;
     }
+    const list = sortedKeyboards();
+    if (e.ctrlKey || e.metaKey) {
+      if (selectedKeyboardIds.has(keyboard.id)) {
+        if (selectedKeyboardIds.size > 1) {
+          selectedKeyboardIds.delete(keyboard.id);
+          if (selectedKeyboardId === keyboard.id) {
+            selectedKeyboardId = [...selectedKeyboardIds][0] || null;
+          }
+        }
+      } else {
+        selectedKeyboardIds.add(keyboard.id);
+        selectedKeyboardId = keyboard.id;
+      }
+      lastClickedKeyboardId = keyboard.id;
+      renderKeyboardList();
+      return;
+    }
+    if (e.shiftKey && lastClickedKeyboardId) {
+      const start = list.findIndex(k => k.id === lastClickedKeyboardId);
+      const end = list.findIndex(k => k.id === keyboard.id);
+      if (start !== -1 && end !== -1) {
+        const [lo, hi] = start <= end ? [start, end] : [end, start];
+        selectedKeyboardIds = new Set(list.slice(lo, hi + 1).map(k => k.id));
+        selectedKeyboardId = keyboard.id;
+        renderKeyboardList();
+        return;
+      }
+    }
+    selectedKeyboardIds = new Set([keyboard.id]);
+    lastClickedKeyboardId = keyboard.id;
     selectKeyboard(keyboard.id);
+  });
+
+  row.addEventListener('dragstart', (e) => {
+    draggedKeyboardId = keyboard.id;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', keyboard.id);
+  });
+  row.addEventListener('dragover', (e) => {
+    if (!draggedKeyboardId || draggedKeyboardId === keyboard.id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    row.classList.add('drag-over');
+  });
+  row.addEventListener('dragleave', () => {
+    row.classList.remove('drag-over');
+  });
+  row.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    row.classList.remove('drag-over');
+    if (!draggedKeyboardId || draggedKeyboardId === keyboard.id) return;
+    await moveKeyboardBefore(draggedKeyboardId, keyboard.id);
+    draggedKeyboardId = null;
+  });
+  row.addEventListener('dragend', () => {
+    draggedKeyboardId = null;
+    document.querySelectorAll('.kb-row.drag-over').forEach(el => el.classList.remove('drag-over'));
   });
 
   row.addEventListener('dblclick', (e) => {
@@ -293,6 +375,31 @@ function createKeyboardRow(keyboard) {
 function renderKeyboardDetail() {
   const pane = document.getElementById('keyboard-detail');
   if (!pane) return;
+
+  if (selectedKeyboardIds.size > 1) {
+    const selectedList = sortedKeyboards().filter(k => selectedKeyboardIds.has(k.id));
+    if (selectedList.length > 1) {
+      pane.innerHTML = `
+        <div class="kb-detail-header">
+          <div class="kb-detail-title">
+            <h2>${selectedList.length} keyboards selected</h2>
+            <p>Hold Ctrl to toggle individual items or Shift to select a range.</p>
+          </div>
+        </div>
+        <div class="kb-bulk-actions">
+          <ul class="kb-bulk-list">
+            ${selectedList.map(k => `<li>${escapeHtml(k.name)}</li>`).join('')}
+          </ul>
+        </div>
+        <div class="kb-detail-footer">
+          <button class="btn btn-secondary" onclick="clearMultiSelection()">Clear selection</button>
+          <span class="spacer"></span>
+          <button class="btn btn-text danger" onclick="removeSelectedKeyboards()">Remove selected (${selectedList.length})…</button>
+        </div>
+      `;
+      return;
+    }
+  }
 
   const keyboard = keyboards.find(k => k.id === selectedKeyboardId);
   if (!keyboard) {
@@ -360,6 +467,8 @@ function renderKeyboardDetail() {
 
     <div class="kb-detail-footer">
       ${enableButton}
+      <button class="btn btn-secondary" onclick="moveKeyboardStep(${id}, -1)" title="Move up">↑</button>
+      <button class="btn btn-secondary" onclick="moveKeyboardStep(${id}, 1)" title="Move down">↓</button>
       <button class="btn btn-secondary" onclick="updateKeyboardFromFile(${id})">Update .km2…</button>
       <span class="spacer"></span>
       <button class="btn btn-text danger" onclick="removeKeyboard(${id})">Remove keyboard…</button>
@@ -705,23 +814,77 @@ window.dismissKeyboardUpdates = function() {
   renderKeyboardUpdates();
 };
 
+function setRefreshButtonState(loading) {
+  isRefreshing = loading;
+  const btn = document.getElementById('refresh-keyboards-btn');
+  if (btn) {
+    btn.disabled = loading;
+    btn.classList.toggle('spinning', loading);
+  }
+  const reloadStatusEl = document.getElementById('reload-status');
+  if (reloadStatusEl) {
+    reloadStatusEl.textContent = loading
+      ? '· Reloading…'
+      : (lastReloadStatus ? `· ${lastReloadStatus}` : '');
+  }
+}
+
 async function refreshAllKeyboards() {
+  if (isRefreshing) return;
+  const confirmed = await showConfirmDialog(
+    'Reload all keyboards?',
+    'This will re-read installed .km2 files (and pull updates from their original file paths if changed) and reload the active keyboard.',
+    { okLabel: 'Reload', kind: 'info' }
+  );
+  if (!confirmed) return;
+
+  setRefreshButtonState(true);
   try {
+    const beforeHashes = new Map(keyboards.map(k => [k.id, k.hash]));
     const updatedCount = await invoke('refresh_keyboards');
     await loadKeyboards();
     await updateTrayMenu();
+
+    for (const kb of keyboards) {
+      if (beforeHashes.has(kb.id) && beforeHashes.get(kb.id) !== kb.hash) {
+        recentlyUpdatedKeyboardIds.add(kb.id);
+        setTimeout(() => {
+          recentlyUpdatedKeyboardIds.delete(kb.id);
+          renderKeyboardList();
+        }, 60000);
+      }
+    }
+
+    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    lastReloadStatus = updatedCount > 0
+      ? `Reloaded ${timeStr} (${updatedCount} updated)`
+      : `Reloaded ${timeStr} (up to date)`;
+    renderKeyboardList();
+
     if (updatedCount > 0) {
-      showSuccess(`Refreshed ${updatedCount} updated keyboard${updatedCount === 1 ? '' : 's'}`);
+      showSuccess(`Reloaded ${updatedCount} updated keyboard${updatedCount === 1 ? '' : 's'}`);
     } else {
-      showToast('All keyboards are up to date', 'info');
+      showToast('All keyboards reloaded (up to date)', 'info');
     }
   } catch (error) {
-    console.error('Failed to refresh keyboards:', error);
-    showError('Failed to refresh keyboards: ' + error);
+    console.error('Failed to reload keyboards:', error);
+    lastReloadStatus = 'Reload failed';
+    showError('Failed to reload keyboards: ' + error);
+  } finally {
+    setRefreshButtonState(false);
   }
 }
 
 async function updateKeyboardFromFile(keyboardId) {
+  const existing = keyboards.find(k => k.id === keyboardId);
+  const name = existing ? existing.name : keyboardId;
+  const confirmed = await showConfirmDialog(
+    `Update “${name}”?`,
+    'Choose a new .km2 file to replace this keyboard in-place while keeping its hotkey and settings.',
+    { okLabel: 'Choose File', kind: 'info' }
+  );
+  if (!confirmed) return;
+
   try {
     const selected = await invoke('plugin:dialog|open', {
       options: {
@@ -738,6 +901,14 @@ async function updateKeyboardFromFile(keyboardId) {
       keyboardId,
       filePath: selected
     });
+    recentlyUpdatedKeyboardIds.add(keyboard.id);
+    setTimeout(() => {
+      recentlyUpdatedKeyboardIds.delete(keyboard.id);
+      renderKeyboardList();
+    }, 60000);
+    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    lastReloadStatus = `Updated ${keyboard.name} at ${timeStr}`;
+
     await loadKeyboards();
     await updateTrayMenu();
     showSuccess(`Updated ${keyboard.name}`);
@@ -746,6 +917,73 @@ async function updateKeyboardFromFile(keyboardId) {
     showError('Failed to update keyboard: ' + error);
   }
 }
+
+window.clearMultiSelection = function() {
+  selectedKeyboardIds = selectedKeyboardId ? new Set([selectedKeyboardId]) : new Set();
+  renderKeyboardList();
+};
+
+window.removeSelectedKeyboards = async function() {
+  const ids = sortedKeyboards().filter(k => selectedKeyboardIds.has(k.id)).map(k => k.id);
+  if (ids.length === 0) return;
+
+  const confirmed = await showConfirmDialog(
+    `Remove ${ids.length} keyboards?`,
+    'You can add them again later from their .km2 files.',
+    { okLabel: 'Remove All' }
+  );
+  if (!confirmed) return;
+
+  try {
+    const wasActiveRemoved = ids.includes(activeKeyboardId);
+    for (const id of ids) {
+      await invoke('remove_keyboard', { keyboardId: id });
+    }
+    selectedKeyboardIds.clear();
+    if (wasActiveRemoved) {
+      const remaining = await invoke('get_keyboards');
+      const enabled = remaining.filter(kb => kb.enabled !== false);
+      if (enabled.length > 0) {
+        await invoke('set_active_keyboard', { keyboardId: enabled[0].id });
+      }
+    }
+    await loadKeyboards();
+    await updateTrayMenu();
+    showSuccess(`Removed ${ids.length} keyboards`);
+  } catch (error) {
+    console.error('Failed to remove selected keyboards:', error);
+    showError('Failed to remove selected keyboards: ' + error);
+  }
+};
+
+async function persistKeyboardOrder(orderedList) {
+  const orderedIds = orderedList.map(k => k.id);
+  orderedList.forEach((k, idx) => { k.sort_order = idx; });
+  await invoke('reorder_keyboards', { orderedIds });
+  await loadKeyboards();
+  await updateTrayMenu();
+}
+
+async function moveKeyboardBefore(sourceId, targetId) {
+  const list = sortedKeyboards();
+  const fromIdx = list.findIndex(k => k.id === sourceId);
+  const toIdx = list.findIndex(k => k.id === targetId);
+  if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+  const [item] = list.splice(fromIdx, 1);
+  const insertAt = fromIdx < toIdx ? toIdx : toIdx;
+  list.splice(insertAt, 0, item);
+  await persistKeyboardOrder(list);
+}
+
+window.moveKeyboardStep = async function(keyboardId, delta) {
+  const list = sortedKeyboards();
+  const idx = list.findIndex(k => k.id === keyboardId);
+  const targetIdx = idx + delta;
+  if (idx === -1 || targetIdx < 0 || targetIdx >= list.length) return;
+  const [item] = list.splice(idx, 1);
+  list.splice(targetIdx, 0, item);
+  await persistKeyboardOrder(list);
+};
 
 // The Browse Keyboards window: the online keyboard collection.
 async function openKeyboardBrowser() {

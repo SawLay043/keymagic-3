@@ -77,9 +77,6 @@
                 <p class="kb-count" data-tauri-drag-region><span id="keyboard-count"></span><span class="kb-reload-status" id="reload-status"></span></p>
               </div>
               <div class="kb-list-actions">
-              <button class="btn-icon" id="theme-toggle-btn" onclick="toggleTheme()" title="Toggle dark mode" aria-label="Toggle dark mode">
-                <svg id="theme-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-              </button>
               <button class="btn-icon" id="refresh-keyboards-btn" onclick="refreshAllKeyboards()" title="Refresh keyboards" aria-label="Refresh keyboards">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
               </button>
@@ -212,6 +209,16 @@
                 </div>
                 <label class="toggle-switch">
                   <input type="checkbox" id="telemetry-toggle" onchange="toggleTelemetry()" aria-label="Share anonymous usage data">
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <div class="settings-row-label">Dark mode</div>
+                  <div class="settings-row-sub">Use dark appearance for KeyMagic</div>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="dark-mode-toggle" onchange="toggleTheme()" aria-label="Dark mode">
                   <span class="toggle-slider"></span>
                 </label>
               </div>

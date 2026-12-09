@@ -348,6 +348,19 @@ body {
   background-color: transparent;
 }
 
+:root[data-theme="dark"].backdrop-mica,
+:root[data-theme="dark"] .backdrop-mica,
+:root[data-theme="dark"] .backdrop-mica body,
+:root[data-theme="dark"] .backdrop-mica .titlebar,
+:root[data-theme="dark"] .backdrop-mica .sidebar,
+:root[data-theme="light"].backdrop-mica,
+:root[data-theme="light"] .backdrop-mica,
+:root[data-theme="light"] .backdrop-mica body,
+:root[data-theme="light"] .backdrop-mica .titlebar,
+:root[data-theme="light"] .backdrop-mica .sidebar {
+  background-color: var(--sidebar);
+}
+
 .backdrop-mica .sidebar {
   border-right: none;
 }

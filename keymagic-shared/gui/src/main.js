@@ -208,7 +208,7 @@ function sortedKeyboards() {
   });
 }
 
-function renderKeyboardList() {
+function renderKeyboardList(renderDetail = true) {
   const list = sortedKeyboards();
 
   // Keep selection valid
@@ -246,10 +246,22 @@ function renderKeyboardList() {
     }
   }
 
-  renderKeyboardDetail();
+  if (renderDetail) {
+    renderKeyboardDetail();
+  }
 }
 
 function createKeyboardRow(keyboard) {
+  const prevField = document.getElementById('tryout-field');
+  const preserveTryout = prevField && prevField.dataset.keyboardId === keyboard.id
+    ? {
+        value: prevField.value,
+        selectionStart: prevField.selectionStart,
+        selectionEnd: prevField.selectionEnd,
+        focused: document.activeElement === prevField,
+      }
+    : null;
+
   const isActive = keyboard.id === activeKeyboardId;
   const isEnabled = keyboard.enabled !== false;
   const isSelected = keyboard.id === selectedKeyboardId;
@@ -407,6 +419,16 @@ function renderKeyboardDetail() {
     return;
   }
 
+  const prevField = document.getElementById('tryout-field');
+  const preserveTryout = prevField && prevField.dataset.keyboardId === keyboard.id
+    ? {
+        value: prevField.value,
+        selectionStart: prevField.selectionStart,
+        selectionEnd: prevField.selectionEnd,
+        focused: document.activeElement === prevField,
+      }
+    : null;
+
   const isActive = keyboard.id === activeKeyboardId;
   const isEnabled = keyboard.enabled !== false;
   const hotkey = effectiveHotkey(keyboard);
@@ -476,7 +498,17 @@ function renderKeyboardDetail() {
   `;
 
   const field = document.getElementById('tryout-field');
-  if (field) setupTryoutField(field, keyboardTryoutSource(keyboard));
+  if (field) {
+    field.dataset.keyboardId = keyboard.id;
+    setupTryoutField(field, keyboardTryoutSource(keyboard));
+    if (preserveTryout) {
+      field.value = preserveTryout.value;
+      if (preserveTryout.focused) {
+        field.focus();
+        field.setSelectionRange(preserveTryout.selectionStart, preserveTryout.selectionEnd);
+      }
+    }
+  }
 }
 
 function selectKeyboard(keyboardId, focus = false) {
@@ -661,7 +693,7 @@ async function addKeyboardFromFile() {
           recentlyAddedKeyboardIds.add(keyboard.id);
           setTimeout(() => {
             recentlyAddedKeyboardIds.delete(keyboard.id);
-            renderKeyboardList();
+            renderKeyboardList(false);
           }, 60000);
         } catch (error) {
           console.error('Failed to add keyboard:', filePath, error);
@@ -851,7 +883,7 @@ window.refreshAllKeyboards = async function() {
         recentlyUpdatedKeyboardIds.add(kb.id);
         setTimeout(() => {
           recentlyUpdatedKeyboardIds.delete(kb.id);
-          renderKeyboardList();
+          renderKeyboardList(false);
         }, 60000);
       }
     }
@@ -906,7 +938,7 @@ window.updateKeyboardFromFile = async function(keyboardId) {
     recentlyUpdatedKeyboardIds.add(keyboard.id);
     setTimeout(() => {
       recentlyUpdatedKeyboardIds.delete(keyboard.id);
-      renderKeyboardList();
+      renderKeyboardList(false);
     }, 60000);
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     lastReloadStatus = `Updated ${keyboard.name} at ${timeStr}`;
@@ -2663,7 +2695,7 @@ async function init() {
       // Remove "just added" label after 60 seconds (1 minute)
       setTimeout(() => {
         recentlyAddedKeyboardIds.delete(keyboard.id);
-        renderKeyboardList();
+        renderKeyboardList(false);
       }, 60000);
     } catch (error) {
       console.error('Failed to add keyboard from file:', error);

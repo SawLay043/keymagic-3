@@ -842,6 +842,7 @@ window.refreshAllKeyboards = async function() {
   try {
     const beforeHashes = new Map(keyboards.map(k => [k.id, k.hash]));
     const updatedCount = await invoke('refresh_keyboards');
+    invalidateTryout();
     await loadKeyboards();
     await updateTrayMenu();
 
@@ -901,6 +902,7 @@ window.updateKeyboardFromFile = async function(keyboardId) {
       keyboardId,
       filePath: selected
     });
+    invalidateTryout();
     recentlyUpdatedKeyboardIds.add(keyboard.id);
     setTimeout(() => {
       recentlyUpdatedKeyboardIds.delete(keyboard.id);
@@ -3363,11 +3365,17 @@ async function ensureTryout(source) {
 
 function keyboardTryoutSource(keyboard) {
   return {
-    key: 'keyboard:' + keyboard.id,
+    key: `keyboard:${keyboard.id}:${keyboard.hash || ''}`,
     name: keyboard.name,
     hintId: 'tryout-hint',
     start: () => invoke('tryout_start', { keyboardId: keyboard.id }),
   };
+}
+
+function invalidateTryout() {
+  tryout.queue = tryout.queue.then(() => {
+    tryout.sourceKey = null;
+  });
 }
 
 function resetTryout() {
